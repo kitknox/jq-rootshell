@@ -68,6 +68,7 @@ void *alloca (size_t);
 #include "jv_unicode.h"
 #ifdef JQ_IOS_BUILD
 #include "jq_tls.h"
+#include "jq_ios_env.h"
 #endif
 
 #ifdef WIN32
@@ -104,7 +105,11 @@ jv expand_path(jv path) {
 
 jv get_home(void) {
   jv ret;
+#ifdef JQ_IOS_BUILD
+  char *home = ios_getenv("HOME");
+#else
   char *home = getenv("HOME");
+#endif
   if (!home) {
 #ifndef WIN32
     ret = jv_invalid_with_msg(jv_string("Could not find home directory."));

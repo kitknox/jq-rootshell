@@ -1097,7 +1097,9 @@ static int count_cfunctions(block b) {
   return n;
 }
 
-#ifndef WIN32
+#ifdef JQ_IOS_BUILD
+#include "jq_ios_env.h"
+#elif !defined(WIN32)
 extern char **environ;
 #endif
 
@@ -1107,15 +1109,20 @@ make_env(jv env)
   if (jv_is_valid(env))
     return jv_copy(env);
   jv r = jv_object();
-  if (environ == NULL)
+#ifdef JQ_IOS_BUILD
+  char **entries = jq_ios_environ();
+#else
+  char **entries = environ;
+#endif
+  if (entries == NULL)
     return r;
-  for (size_t i = 0; environ[i] != NULL; i++) {
+  for (size_t i = 0; entries[i] != NULL; i++) {
     const char *eq;
 
-    if ((eq = strchr(environ[i], '=')) == NULL)
-      r = jv_object_delete(r, jv_string(environ[i]));
+    if ((eq = strchr(entries[i], '=')) == NULL)
+      r = jv_object_delete(r, jv_string(entries[i]));
     else
-      r = jv_object_set(r, jv_string_sized(environ[i], eq - environ[i]), jv_string(eq + 1));
+      r = jv_object_set(r, jv_string_sized(entries[i], eq - entries[i]), jv_string(eq + 1));
   }
   return jv_copy(r);
 }

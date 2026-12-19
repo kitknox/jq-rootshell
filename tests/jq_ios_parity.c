@@ -2,6 +2,7 @@
 #include <jq_ios/jq_tls.h>
 
 #include <pthread.h>
+#include <sys/types.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,22 @@ static _Thread_local FILE *thread_input;
 static _Thread_local FILE *thread_output;
 static _Thread_local FILE *thread_error;
 static _Thread_local int thread_is_tty;
+static _Thread_local char session_value[96];
+static _Thread_local char *session_entries[2];
+
+pid_t ios_currentPid(void) { return 1; }
+
+char **environmentVariables(pid_t pid) {
+    (void)pid;
+    session_entries[0] = session_value;
+    return session_entries;
+}
+
+char *ios_getenv(const char *name) {
+    if (strcmp(name, "HOME") == 0) return "/tmp";
+    if (strcmp(name, "NO_COLOR") == 0 && thread_is_tty) return "1";
+    return NULL;
+}
 
 typedef struct test_barrier {
     pthread_mutex_t mutex;
@@ -139,7 +156,8 @@ static void run_stream_case(int thread_index, int iteration) {
     rewind(input);
     configure_streams(input, output, error_stream, 0);
 
-    char *arguments[] = {"jq", "-r", ".value", NULL};
+    snprintf(session_value, sizeof(session_value), "JQ_TEST=%s", token);
+    char *arguments[] = {"jq", "-r", "select(.value == env.JQ_TEST and .value == $ENV.JQ_TEST) | .value", NULL};
     int status = jq_main(3, arguments);
     char *standard_output = read_stream(output);
     char *standard_error = read_stream(error_stream);

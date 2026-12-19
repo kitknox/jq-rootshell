@@ -30,6 +30,9 @@ required_host_symbols=(
     _ios_stdout
     _ios_stderr
     _ios_isatty
+    _ios_getenv
+    _environmentVariables
+    _ios_currentPid
 )
 
 reference_headers=""

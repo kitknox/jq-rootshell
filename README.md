@@ -1,6 +1,6 @@
 # jq-rootshell
 
-This repository packages rootshell's existing jq integration as a public Swift binary package. It intentionally preserves the current jq source and ios_system behavior; it is not a jq upgrade.
+This repository packages rootshell's existing jq integration as a public Swift binary package. The Apple build reads jq variables, color preferences, and the home directory from the active ios_system session.
 
 - Upstream base: [`jqlang/jq@0eb3da11ed489189963045a3d4eb21ba343736cb`](https://github.com/jqlang/jq/commit/0eb3da11ed489189963045a3d4eb21ba343736cb)
 - Binary product and module: `jq_ios`
@@ -9,13 +9,13 @@ This repository packages rootshell's existing jq integration as a public Swift b
 
 ## Swift Package Manager
 
-Add `https://github.com/kitknox/jq-rootshell.git` with an exact dependency on `0.1.0`, then link the `jq_ios` product. The package downloads the public `jq_ios.xcframework.zip` release asset.
+Add `https://github.com/kitknox/jq-rootshell.git` with an exact dependency on `0.1.1`, then link the `jq_ios` product. The package downloads the public `jq_ios.xcframework.zip` release asset.
 
 ```swift
-.package(url: "https://github.com/kitknox/jq-rootshell.git", exact: "0.1.0")
+.package(url: "https://github.com/kitknox/jq-rootshell.git", exact: "0.1.1")
 ```
 
-The ios_system host must provide `ios_stdin()`, `ios_stdout()`, `ios_stderr()`, and `ios_isatty()`. These symbols are deliberately resolved from the application at runtime, matching the existing rootshell integration.
+The ios_system host must provide `ios_stdin()`, `ios_stdout()`, `ios_stderr()`, `ios_isatty()`, `ios_getenv()`, `ios_currentPid()`, and `environmentVariables()`. These symbols are deliberately resolved from the application at runtime, matching the existing rootshell integration.
 
 ## Apple framework development
 
@@ -32,7 +32,7 @@ Run the native concurrency harness to stress concurrent `jq_main`, stream routin
 ./scripts/test-integration.sh
 ```
 
-Generated archives, XCFrameworks, zips, and autotools inputs remain untracked. `scripts/prepare-apple-source.sh` recreates jq's generated `builtin.inc` from the pinned source before every Apple build. Release maintainers can use `./scripts/release.sh v0.1.0` after authenticating GitHub CLI.
+Generated archives, XCFrameworks, zips, and autotools inputs remain untracked. `scripts/prepare-apple-source.sh` recreates jq's generated `builtin.inc` from the pinned source before every Apple build. Release maintainers can use `./scripts/release.sh v0.1.1` after authenticating GitHub CLI.
 
 ## Upstream jq
 

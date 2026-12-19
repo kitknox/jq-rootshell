@@ -1225,7 +1225,9 @@ static jv f_error(jq_state *jq, jv input) {
 }
 
 // FIXME Should autoconf check for this!
-#ifndef WIN32
+#ifdef JQ_IOS_BUILD
+#include "jq_ios_env.h"
+#elif !defined(WIN32)
 extern char **environ;
 #endif
 
@@ -1233,7 +1235,12 @@ static jv f_env(jq_state *jq, jv input) {
   jv_free(input);
   jv env = jv_object();
   const char *var, *val;
-  for (char **e = environ; *e != NULL; e++) {
+#ifdef JQ_IOS_BUILD
+  char **entries = jq_ios_environ();
+#else
+  char **entries = environ;
+#endif
+  for (char **e = entries; e && *e; e++) {
     var = e[0];
     val = strchr(e[0], '=');
     if (val == NULL)

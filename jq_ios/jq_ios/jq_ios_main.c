@@ -25,6 +25,7 @@
 #include "jv.h"
 #include "jq.h"
 #include "jq_tls.h"
+#include "jq_ios_env.h"
 #include "util.h"
 #include "version.h"
 
@@ -306,7 +307,7 @@ int jq_main(int argc, char* argv[]) {
     jq_ios_onig_init();
 
     /* Set up colors from environment */
-    const char* colors_env = getenv("JQ_COLORS");
+    const char* colors_env = ios_getenv("JQ_COLORS");
     if (colors_env) {
         if (!jq_ios_set_colors(colors_env)) {
             fprintf(err, "jq: warning: failed to set $JQ_COLORS\n");
@@ -530,7 +531,7 @@ int jq_main(int argc, char* argv[]) {
     if (ios_isatty(fileno(jq_ios_stdout()))) {
         dumpopts |= JV_PRINT_ISATTY | JV_PRINT_COLOR;
         /* Respect NO_COLOR environment variable */
-        const char *no_color = getenv("NO_COLOR");
+        const char *no_color = ios_getenv("NO_COLOR");
         if (no_color != NULL && no_color[0] != '\0') {
             dumpopts &= ~JV_PRINT_COLOR;
         }
