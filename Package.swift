@@ -14,8 +14,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "jq_ios",
-            url: "https://github.com/kitknox/jq-rootshell/releases/download/v0.1.1/jq_ios.xcframework.zip",
-            checksum: "838a044850606e72938d7fcc6e9a06af72e420c496ea96ed3fa606547d1ac82d"
+            url: "https://github.com/kitknox/jq-rootshell/releases/download/v0.1.2/jq_ios.xcframework.zip",
+            checksum: "80cec6aea9836f3132753e38e92d687fd40cf78ba2a9abe5a50f095bd060cb43"
         ),
     ]
 )
