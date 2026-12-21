@@ -60,6 +60,6 @@ git push origin "$version"
 gh release create "$version" "$asset#jq_ios.xcframework.zip" \
     --repo kitknox/jq-rootshell \
     --title "jq-rootshell $version" \
-    --notes "Swift binary package preserving the pinned rootshell jq and ios_system thread-local integration."
+    --notes "${JQ_RELEASE_NOTES:-Swift binary package preserving the pinned rootshell jq and ios_system thread-local integration.}"
 
 echo "Published $version with SwiftPM checksum $checksum"

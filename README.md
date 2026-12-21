@@ -15,10 +15,10 @@ Apple builds initialize UTF-8 once before concurrent use. The parse depth limit 
 
 ## Swift Package Manager
 
-Add `https://github.com/kitknox/jq-rootshell.git` with an exact dependency on `0.1.1`, then link the `jq_ios` product. The package downloads the public `jq_ios.xcframework.zip` release asset.
+Add `https://github.com/kitknox/jq-rootshell.git` with an exact dependency on `0.1.2`, then link the `jq_ios` product. The package downloads the public `jq_ios.xcframework.zip` release asset.
 
 ```swift
-.package(url: "https://github.com/kitknox/jq-rootshell.git", exact: "0.1.1")
+.package(url: "https://github.com/kitknox/jq-rootshell.git", exact: "0.1.2")
 ```
 
 The ios_system host must provide `ios_stdin()`, `ios_stdout()`, `ios_stderr()`, `ios_isatty()`, `ios_getenv()`, `ios_currentPid()`, and `environmentVariables()`. These symbols are deliberately resolved from the application at runtime, matching the existing rootshell integration.
@@ -41,7 +41,7 @@ JQ_TSAN=1 ./scripts/test-integration.sh
 
 Generated archives, XCFrameworks, zips, and autotools inputs remain untracked. `scripts/prepare-apple-source.sh` recreates jq's generated `builtin.inc` from the pinned source before every Apple build. The manifest still points to the published binary until a release is prepared.
 
-Use a dedicated simulator and a built rootshell simulator app. From the rootshell checkout run `scripts/tests/test-jq-simulator.sh UDID /path/to/rootshell.app /path/to/jq_ios.xcframework.zip`. Open Local Shell and run the printed check command. This tests the archive in a copy of the app while leaving SwiftPM caches intact. To publish those exact bytes later, set `JQ_IOS_BUILD_DIR` to the archive directory and `JQ_TESTED_CHECKSUM` to its tested SwiftPM checksum when invoking `scripts/release.sh` with a new version tag. Without that checksum the script builds a fresh archive.
+Install a copy of rootshell with the candidate framework on a dedicated simulator. In Local Shell, verify the version, concurrent jq pipelines, session variables, Unicode regexes, date formatting, filter files, diagnostics and exit codes. Confirm a filter file with an embedded NUL is rejected with status 2. To publish those exact bytes later, set `JQ_IOS_BUILD_DIR` to the archive directory and `JQ_TESTED_CHECKSUM` to its tested SwiftPM checksum when invoking `scripts/release.sh` with a new version tag. Without that checksum the script builds a fresh archive.
 
 ## Upstream jq
 
