@@ -211,7 +211,11 @@ static void fprinter(void *data, const char *fname) {
 jq_util_input_state *jq_util_input_init(jq_util_msg_cb err_cb, void *err_cb_data) {
   if (err_cb == NULL) {
     err_cb = fprinter;
+#ifdef JQ_IOS_BUILD
+    err_cb_data = jq_ios_stderr();
+#else
     err_cb_data = stderr;
+#endif
   }
   jq_util_input_state *new_state = jv_mem_calloc(1, sizeof(*new_state));
   new_state->err_cb = err_cb;
@@ -240,6 +244,11 @@ void jq_util_input_free(jq_util_input_state **state) {
   if (old_state == NULL)
     return;
 
+#ifdef JQ_IOS_BUILD
+  // A filter can halt before EOF. The host owns stdin, jq owns named files.
+  if (old_state->current_input && old_state->current_input != jq_ios_stdin())
+    fclose(old_state->current_input);
+#endif
   if (old_state->parser != NULL)
     jv_parser_free(old_state->parser);
   for (int i = 0; i < old_state->nfiles; i++)
@@ -271,7 +280,11 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
       // System-level input error on the stream. It will be closed (below).
       // TODO: report it. Can't use 'state->err_cb()' as it is hard-coded for
       //       'open' related problems.
+#ifdef JQ_IOS_BUILD
+      fprintf(jq_ios_stderr(),"jq: error: %s\n", strerror(errno));
+#else
       fprintf(stderr,"jq: error: %s\n", strerror(errno));
+#endif
     }
     if (state->current_input) {
 #ifdef JQ_IOS_BUILD
@@ -329,13 +342,7 @@ static int jq_util_input_read_more(jq_util_input_state *state) {
       if (p != NULL)
         state->current_line++;
 
-      if (p == NULL && state->parser != NULL) {
-        /*
-         * There should be no NULs in JSON texts (but JSON text
-         * sequences are another story).
-         */
-        state->buf_valid_len = strlen(state->buf);
-      } else if (p == NULL && feof(state->current_input)) {
+      if (p == NULL && feof(state->current_input)) {
         size_t i;
 
         /*

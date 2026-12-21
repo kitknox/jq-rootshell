@@ -26,9 +26,21 @@ git submodule status | grep -q '^-' && {
 command -v gh >/dev/null || { echo "error: GitHub CLI is required" >&2; exit 1; }
 gh auth status >/dev/null
 
-"$script_dir/build-framework.sh"
-asset="$repo_root/jq_ios/.build/jq_ios.xcframework.zip"
+if [[ -z "${JQ_TESTED_CHECKSUM:-}" ]]; then
+    "$script_dir/build-framework.sh"
+fi
+asset="${JQ_IOS_BUILD_DIR:-$repo_root/jq_ios/.build}/jq_ios.xcframework.zip"
 checksum="$(swift package compute-checksum "$asset")"
+if [[ -n "${JQ_TESTED_CHECKSUM:-}" ]]; then
+    [[ "$checksum" == "$JQ_TESTED_CHECKSUM" ]] || {
+        echo "error: archive differs from the tested package" >&2
+        exit 1
+    }
+    temporary_dir="$(mktemp -d)"
+    trap 'rm -rf "$temporary_dir"' EXIT
+    ditto -x -k "$asset" "$temporary_dir"
+    "$script_dir/audit-framework.sh" "$temporary_dir/jq_ios.xcframework"
+fi
 
 VERSION="$version" CHECKSUM="$checksum" perl -0pi -e '
     s{/releases/download/v[^/]+/jq_ios\.xcframework\.zip}{/releases/download/$ENV{VERSION}/jq_ios.xcframework.zip};

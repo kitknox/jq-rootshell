@@ -218,6 +218,11 @@ static pthread_once_t onig_once = PTHREAD_ONCE_INIT;
 static void onig_init_impl(void) {
 #ifdef HAVE_LIBONIG
     #include <oniguruma.h>
+    /* Finish lazy UTF-8 setup before concurrent onig_new calls. */
+    OnigEncoding encodings[] = { ONIG_ENCODING_UTF8 };
+    onig_initialize(encodings, 1);
+    onig_set_retry_limit_in_search(10000000);
+    onig_set_match_stack_limit_size(65536);
     /* Use a lower regex parse depth limit than the default (4096) to protect
      * from stack-overflows. See:
      * https://github.com/jqlang/jq/security/advisories/GHSA-f946-j5j2-4w5m

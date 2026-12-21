@@ -2,10 +2,16 @@
 
 This repository packages rootshell's existing jq integration as a public Swift binary package. The Apple build reads jq variables, color preferences, and the home directory from the active ios_system session.
 
-- Upstream base: [`jqlang/jq@0eb3da11ed489189963045a3d4eb21ba343736cb`](https://github.com/jqlang/jq/commit/0eb3da11ed489189963045a3d4eb21ba343736cb)
+- Upstream source base (jq 1.8.2): [`jqlang/jq@34f7186b86743a083a589741b6cea95293524108`](https://github.com/jqlang/jq/commit/34f7186b86743a083a589741b6cea95293524108)
 - Binary product and module: `jq_ios`
 - Platforms: iOS 15+, iOS Simulator, Mac Catalyst 15+, visionOS 1+, and visionOS Simulator
 - Integration: `jq_main` uses ios_system's per-thread stream accessors; jq streams and color state remain thread-local
+
+## Regex maintenance
+
+The Apple framework uses the [Oniguruma 6.9.10](https://github.com/kkos/oniguruma/releases/tag/v6.9.10) submodule pinned by jq 1.8.2. Its repository was archived in April 2025. Keeping this version preserves jq's Perl NG syntax, named captures and Unicode behavior. The fork includes [jq's repeated capture fix](https://github.com/jqlang/jq/commit/ec7db6d9602c0d837246c7514139b8795f0eb41f).
+
+Apple builds initialize UTF-8 once before concurrent use. The parse depth limit is 1,024, the match stack limit is 65,536 entries and a search may retry 10 million times. Expensive patterns can now return a regex error. These limits do not provide isolation or a wall-clock timeout. Check jq and downstream Oniguruma patches at each release. Run the upstream regex suite and the Apple harness before adopting a patch or changing engines.
 
 ## Swift Package Manager
 
@@ -30,9 +36,12 @@ Run the native concurrency harness to stress concurrent `jq_main`, stream routin
 
 ```console
 ./scripts/test-integration.sh
+JQ_TSAN=1 ./scripts/test-integration.sh
 ```
 
-Generated archives, XCFrameworks, zips, and autotools inputs remain untracked. `scripts/prepare-apple-source.sh` recreates jq's generated `builtin.inc` from the pinned source before every Apple build. Release maintainers can use `./scripts/release.sh v0.1.1` after authenticating GitHub CLI.
+Generated archives, XCFrameworks, zips, and autotools inputs remain untracked. `scripts/prepare-apple-source.sh` recreates jq's generated `builtin.inc` from the pinned source before every Apple build. The manifest still points to the published binary until a release is prepared.
+
+Use a dedicated simulator and a built rootshell simulator app. From the rootshell checkout run `scripts/tests/test-jq-simulator.sh UDID /path/to/rootshell.app /path/to/jq_ios.xcframework.zip`. Open Local Shell and run the printed check command. This tests the archive in a copy of the app while leaving SwiftPM caches intact. To publish those exact bytes later, set `JQ_IOS_BUILD_DIR` to the archive directory and `JQ_TESTED_CHECKSUM` to its tested SwiftPM checksum when invoking `scripts/release.sh` with a new version tag. Without that checksum the script builds a fresh archive.
 
 ## Upstream jq
 

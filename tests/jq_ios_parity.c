@@ -2,6 +2,7 @@
 #include <jq_ios/jq_tls.h>
 
 #include <pthread.h>
+#include <unistd.h>
 #include <sys/types.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -157,8 +158,11 @@ static void run_stream_case(int thread_index, int iteration) {
     configure_streams(input, output, error_stream, 0);
 
     snprintf(session_value, sizeof(session_value), "JQ_TEST=%s", token);
-    char *arguments[] = {"jq", "-r", "select(.value == env.JQ_TEST and .value == $ENV.JQ_TEST) | .value", NULL};
+    char *arguments[] = {"jq", "-r", "select(.value == env.JQ_TEST and .value == $ENV.JQ_TEST) | .value | capture(\"^(?<token>thread-[0-9]+-value-[0-9]+)$\").token", NULL};
     int status = jq_main(3, arguments);
+    if (jq_ios_stdin() != stdin || jq_ios_stdout() != stdout ||
+        jq_ios_stderr() != stderr || strcmp(jq_ios_get_color(0), "\033[0;90m") != 0)
+        fail(thread_index, iteration, "command left stale streams or colors");
     char *standard_output = read_stream(output);
     char *standard_error = read_stream(error_stream);
 
@@ -287,6 +291,42 @@ static void *worker(void *context) {
     return NULL;
 }
 
+static void check_program_file(void) {
+    char path[] = "/tmp/jq-program-XXXXXX";
+    int fd = mkstemp(path);
+    FILE *out = tmpfile(), *err = tmpfile();
+    const char program[] = "1\0 + 2";
+    if (fd < 0 || !out || !err || write(fd, program, sizeof(program)-1) != sizeof(program)-1) {
+        perror("program fixture");
+        exit(1);
+    }
+    close(fd);
+    configure_streams(stdin, out, err, 0);
+    char *args[] = {"jq", "-n", "-f", path, NULL};
+    int status = jq_main(4, args);
+    unlink(path);
+    char *diagnostic = read_stream(err);
+    if (status != 2 || ftell(out) != 0 || !diagnostic || !strstr(diagnostic, "NUL bytes"))
+        fail(0, 0, "program file was not rejected with a session diagnostic");
+    free(diagnostic);
+
+    char *trace[] = {"jq", "-n", "--debug-dump-disasm", "--debug-trace", "42", NULL};
+    status = jq_main(5, trace);
+    char *text = read_stream(out);
+    if (status || !text || !strstr(text, "LOADK") || !strstr(text, "RET"))
+        fail(0, 0, "disassembly was not sent to the command stream");
+    free(text);
+    if (jq_process_to_stream("error(\"stream-error\")", "null", out, err, 0) == 0)
+        fail(0, 0, "expected stream API error");
+    diagnostic = read_stream(err);
+    if (!diagnostic || !strstr(diagnostic, "stream-error"))
+        fail(0, 0, "missing stream API diagnostic");
+    free(diagnostic);
+    fclose(out);
+    fclose(err);
+    configure_streams(NULL, NULL, NULL, 0);
+}
+
 int main(void) {
     unsetenv("JQ_COLORS");
     unsetenv("NO_COLOR");
@@ -311,6 +351,7 @@ int main(void) {
         pthread_join(threads[index], NULL);
     }
     test_barrier_destroy(&start_barrier);
+    check_program_file();
 
     int failures = atomic_load_explicit(&failure_count, memory_order_relaxed);
     if (failures != 0) {

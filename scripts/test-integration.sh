@@ -8,7 +8,15 @@ trap 'rm -rf "$temporary_dir"' EXIT
 
 "$script_dir/prepare-apple-source.sh"
 
+tsan=NO
+sanitizer=()
+if [[ "${JQ_TSAN:-0}" == 1 ]]; then
+    tsan=YES
+    sanitizer=(-fsanitize=thread)
+fi
+
 xcodebuild build \
+    -enableThreadSanitizer "$tsan" \
     -quiet \
     -project "$repo_root/jq_ios/jq_ios.xcodeproj" \
     -scheme jq_ios \
@@ -21,13 +29,17 @@ products="$temporary_dir/DerivedData/Build/Products/Release"
 framework="$products/jq_ios.framework"
 [[ -d "$framework" ]] || { echo "error: native test framework was not produced" >&2; exit 1; }
 
+if [[ "$tsan" == YES ]]; then
+    nm -u "$framework/jq_ios" | grep __tsan_init >/dev/null
+fi
+
 xcrun clang \
-    -std=c11 \
+    ${sanitizer[@]+"${sanitizer[@]}"} -std=c11 \
     -Wall \
     -Wextra \
     -Werror \
     -F "$products" \
-    "$repo_root/Tests/jq_ios_parity.c" \
+    "$repo_root/tests/jq_ios_parity.c" \
     -framework jq_ios \
     -lpthread \
     -Wl,-export_dynamic \

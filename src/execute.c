@@ -10,13 +10,10 @@
 #include "bytecode.h"
 
 #include "jv_alloc.h"
-#include "jq_parser.h"
 #include "locfile.h"
 #include "jv.h"
 #include "jq.h"
-#include "parser.h"
 #include "builtin.h"
-#include "util.h"
 #include "linker.h"
 
 #ifdef JQ_IOS_BUILD
@@ -358,7 +355,7 @@ jv jq_next(jq_state *jq) {
   while (1) {
     if (jq->halted) {
       if (jq->debug_trace_enabled)
-        printf("\t<halted>\n");
+        trace_printf("\t<halted>\n");
       return jv_invalid();
     }
     uint16_t opcode = *pc;
@@ -366,7 +363,7 @@ jv jq_next(jq_state *jq) {
 
     if (jq->debug_trace_enabled) {
       dump_operation(frame_current(jq)->bc, pc);
-      printf("\t");
+      trace_printf("\t");
       const struct opcode_description* opdesc = opcode_describe(opcode);
       stack_ptr param = 0;
       if (!backtracking) {
@@ -375,7 +372,7 @@ jv jq_next(jq_state *jq) {
         param = jq->stk_top;
         for (int i=0; i<stack_in; i++) {
           if (i != 0) {
-            printf(" | ");
+            trace_printf(" | ");
             param = *stack_block_next(&jq->stk, param);
           }
           if (!param) break;
@@ -386,15 +383,15 @@ jv jq_next(jq_state *jq) {
         }
         if (jq->debug_trace_enabled & JQ_DEBUG_TRACE_DETAIL) {
           while ((param = *stack_block_next(&jq->stk, param))) {
-            printf(" || ");
+            trace_printf(" || ");
             jv_dump(jv_copy(*(jv*)stack_block(&jq->stk, param)), JV_PRINT_REFCOUNT);
           }
         }
       } else {
-        printf("\t<backtracking>");
+        trace_printf("\t<backtracking>");
       }
 
-      printf("\n");
+      trace_printf("\n");
     }
 
     if (backtracking) {
@@ -503,10 +500,11 @@ jv jq_next(jq_state *jq) {
         stack_push(jq, jv_object_set(objv, k, v));
         stack_push(jq, stktop);
       } else {
-        char errbuf[15];
-        set_error(jq, jv_invalid_with_msg(jv_string_fmt("Cannot use %s (%s) as object key",
-                                                        jv_kind_name(jv_get_kind(k)),
-                                                        jv_dump_string_trunc(jv_copy(k), errbuf, sizeof(errbuf)))));
+        char errbuf[30];
+        set_error(jq, jv_invalid_with_msg(jv_string_fmt(
+                "Cannot use %s (%s) as object key",
+                jv_kind_name(jv_get_kind(k)),
+                jv_dump_string_trunc(jv_copy(k), errbuf, sizeof(errbuf)))));
         jv_free(stktop);
         jv_free(v);
         jv_free(k);
@@ -554,9 +552,9 @@ jv jq_next(jq_state *jq) {
       uint16_t v = *pc++;
       jv* var = frame_local_var(jq, v, level);
       if (jq->debug_trace_enabled) {
-        printf("V%d = ", v);
+        trace_printf("V%d = ", v);
         jv_dump(jv_copy(*var), JV_PRINT_REFCOUNT);
-        printf("\n");
+        trace_printf("\n");
       }
       jv_free(stack_pop(jq));
       stack_push(jq, jv_copy(*var));
@@ -569,9 +567,9 @@ jv jq_next(jq_state *jq) {
       uint16_t v = *pc++;
       jv* var = frame_local_var(jq, v, level);
       if (jq->debug_trace_enabled) {
-        printf("V%d = ", v);
+        trace_printf("V%d = ", v);
         jv_dump(jv_copy(*var), JV_PRINT_REFCOUNT);
-        printf("\n");
+        trace_printf("\n");
       }
       jv_free(stack_popn(jq));
 
@@ -592,9 +590,9 @@ jv jq_next(jq_state *jq) {
       jv* var = frame_local_var(jq, v, level);
       jv val = stack_pop(jq);
       if (jq->debug_trace_enabled) {
-        printf("V%d = ", v);
+        trace_printf("V%d = ", v);
         jv_dump(jv_copy(val), 0);
-        printf(" (%d)\n", jv_get_refcnt(val));
+        trace_printf(" (%d)\n", jv_get_refcnt(val));
       }
       jv_free(*var);
       *var = val;
@@ -621,9 +619,9 @@ jv jq_next(jq_state *jq) {
       uint16_t v = *pc++;
       jv* var = frame_local_var(jq, v, level);
       if (jq->debug_trace_enabled) {
-        printf("V%d = ", v);
+        trace_printf("V%d = ", v);
         jv_dump(jv_copy(val), 0);
-        printf(" (%d)\n", jv_get_refcnt(val));
+        trace_printf(" (%d)\n", jv_get_refcnt(val));
       }
       jv_free(*var);
       *var = val;
@@ -689,7 +687,7 @@ jv jq_next(jq_state *jq) {
       jv k = stack_pop(jq);
       // detect invalid path expression like path(reverse | .a)
       if (!path_intact(jq, jv_copy(t))) {
-        char keybuf[15];
+        char keybuf[30];
         char objbuf[30];
         jv msg = jv_string_fmt(
             "Invalid path expression near attempt to access element %s of %s",
@@ -775,11 +773,11 @@ jv jq_next(jq_state *jq) {
       } else {
         assert(opcode == EACH || opcode == EACH_OPT);
         if (opcode == EACH) {
-          char errbuf[15];
-          set_error(jq,
-                    jv_invalid_with_msg(jv_string_fmt("Cannot iterate over %s (%s)",
-                                                      jv_kind_name(jv_get_kind(container)),
-                                                      jv_dump_string_trunc(jv_copy(container), errbuf, sizeof(errbuf)))));
+          char errbuf[30];
+          set_error(jq, jv_invalid_with_msg(jv_string_fmt(
+                  "Cannot iterate over %s (%s)",
+                  jv_kind_name(jv_get_kind(container)),
+                  jv_dump_string_trunc(jv_copy(container), errbuf, sizeof(errbuf)))));
         }
         keep_going = 0;
       }
@@ -928,6 +926,8 @@ jv jq_next(jq_state *jq) {
       if (!jv_is_valid(top)) {
         if (jv_invalid_has_msg(jv_copy(top)))
           set_error(jq, top);
+        else
+          jv_free(top);
         goto do_backtrack;
       }
 
@@ -1026,12 +1026,19 @@ jv jq_format_error(jv msg) {
   // Invalid with msg; prefix with "jq: error: "
 
   if (jv_get_kind(msg) != JV_KIND_INVALID) {
-    if (jv_get_kind(msg) == JV_KIND_STRING)
-      return jv_string_fmt("jq: error: %s", jv_string_value(msg));
+    if (jv_get_kind(msg) == JV_KIND_STRING) {
+      jv r = jv_string_fmt("jq: error: %s", jv_string_value(msg));
+      jv_free(msg);
+      return r;
+    }
 
     msg = jv_dump_string(msg, JV_PRINT_INVALID);
-    if (jv_get_kind(msg) == JV_KIND_STRING)
-      return jv_string_fmt("jq: error: %s", jv_string_value(msg));
+    if (jv_get_kind(msg) == JV_KIND_STRING) {
+      jv r = jv_string_fmt("jq: error: %s", jv_string_value(msg));
+      jv_free(msg);
+      return r;
+    }
+    jv_free(msg);
     return jq_format_error(jv_null());  // ENOMEM
   }
 
@@ -1101,7 +1108,11 @@ jq_state *jq_init(void) {
 void jq_set_error_cb(jq_state *jq, jq_msg_cb cb, void *data) {
   if (cb == NULL) {
     jq->err_cb = default_err_cb;
+#ifdef JQ_IOS_BUILD
+    jq->err_cb_data = NULL;
+#else
     jq->err_cb_data = stderr;
+#endif
   } else {
     jq->err_cb = cb;
     jq->err_cb_data = data;
@@ -1229,7 +1240,7 @@ args2obj(jv args)
   jv kk = jv_string("name");
   jv vk = jv_string("value");
   jv_array_foreach(args, i, v)
-    r = jv_object_set(r, jv_object_get(jv_copy(v), kk), jv_object_get(v, vk));
+    r = jv_object_set(r, jv_object_get(jv_copy(v), jv_copy(kk)), jv_object_get(v, jv_copy(vk)));
   jv_free(args);
   jv_free(kk);
   jv_free(vk);
@@ -1250,9 +1261,10 @@ int jq_compile_args(jq_state *jq, const char* str, jv args) {
   int nerrors = load_program(jq, locations, &program);
   if (nerrors == 0) {
     nerrors = builtins_bind(jq, &program);
-    if (nerrors == 0) {
+    if (nerrors == 0)
       nerrors = block_compile(program, &jq->bc, locations, args2obj(args));
-    }
+    else
+      jv_free(args);
   } else
     jv_free(args);
   if (nerrors)

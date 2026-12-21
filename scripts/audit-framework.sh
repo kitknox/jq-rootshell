@@ -16,6 +16,8 @@ slices=(
 )
 
 required_symbols=(
+    # Already-linked rootshell binaries import jq’s bundled strptime.
+    _strptime
     _jq_main
     _jq_process_string
     _jq_process_to_stream

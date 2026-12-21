@@ -4,6 +4,14 @@
 
 #include "jq.h"
 
+// Keep disassembly and VM tracing on the same stream as jv_dump.
+#ifdef JQ_IOS_BUILD
+#include "jq_tls.h"
+#define trace_printf(...) fprintf(jq_ios_stdout(), __VA_ARGS__)
+#else
+#define trace_printf printf
+#endif
+
 typedef enum {
 #define OP(name, imm, in, out) name,
 #include "opcode_list.h"

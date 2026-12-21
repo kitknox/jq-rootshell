@@ -18,9 +18,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#ifdef HAVE_SETLOCALE
-#include <locale.h>
-#endif
+#include <limits.h>
 
 #include "jv.h"
 #include "jq.h"
@@ -294,14 +292,11 @@ int jq_main(int argc, char* argv[]) {
     int options = 0;
 
     /* Bridge ios_system's TLS to jq_ios's TLS before accessing streams */
+    jq_ios_thread_cleanup();
     jq_ios_bridge_ios_system_streams();
 
     FILE* out = jq_ios_stdout();
     FILE* err = jq_ios_stderr();
-
-#ifdef HAVE_SETLOCALE
-    (void) setlocale(LC_ALL, "");
-#endif
 
     /* Initialize oniguruma (thread-safe, idempotent) */
     jq_ios_onig_init();
@@ -551,11 +546,9 @@ int jq_main(int argc, char* argv[]) {
     jq_set_attr(jq, jv_string("JQ_LIBRARY_PATH"), lib_search_paths);
 
     if (argc > 0) {
-        char *origin = strdup(argv[0]);
-        if (origin) {
-            jq_set_attr(jq, jv_string("JQ_ORIGIN"), jv_string(dirname(origin)));
-            free(origin);
-        }
+        char origin[PATH_MAX];
+        if (dirname_r(argv[0], origin))
+            jq_set_attr(jq, jv_string("JQ_ORIGIN"), jv_string(origin));
     }
 
     /* Default to identity filter if no program given and stdin/stdout is not a TTY
@@ -574,28 +567,32 @@ int jq_main(int argc, char* argv[]) {
 
     /* Compile the filter */
     if (options & FROM_FILE) {
-        char *program_origin = strdup(program);
-        if (!program_origin) {
-            fprintf(err, "jq: out of memory\n");
-            ret = JQ_ERROR_SYSTEM;
-            goto out;
-        }
-
         jv data = jv_load_file(program, 1);
         if (!jv_is_valid(data)) {
             data = jv_invalid_get_msg(data);
             fprintf(err, "jq: %s\n", jv_string_value(data));
             jv_free(data);
-            free(program_origin);
             ret = JQ_ERROR_SYSTEM;
             goto out;
         }
-        jq_set_attr(jq, jv_string("PROGRAM_ORIGIN"), jq_realpath(jv_string(dirname(program_origin))));
+        if ((size_t)jv_string_length_bytes(jv_copy(data)) != strlen(jv_string_value(data))) {
+            fprintf(err, "jq: program file contains NUL bytes\n");
+            jv_free(data);
+            ret = JQ_ERROR_SYSTEM;
+            goto out;
+        }
+        char directory[PATH_MAX];
+        if (!dirname_r(program, directory)) {
+            fprintf(err, "jq: %s\n", strerror(errno));
+            jv_free(data);
+            ret = JQ_ERROR_SYSTEM;
+            goto out;
+        }
+        jq_set_attr(jq, jv_string("PROGRAM_ORIGIN"), jq_realpath(jv_string(directory)));
         ARGS = JV_OBJECT(jv_string("positional"), ARGS,
                          jv_string("named"), jv_copy(program_arguments));
         program_arguments = jv_object_set(program_arguments, jv_string("ARGS"), jv_copy(ARGS));
         compiled = jq_compile_args(jq, jv_string_value(data), jv_copy(program_arguments));
-        free(program_origin);
         jv_free(data);
     } else {
         jq_set_attr(jq, jv_string("PROGRAM_ORIGIN"), jq_realpath(jv_string(".")));
@@ -676,6 +673,8 @@ out:
     jq_util_input_free(&input_state);
     jq_teardown(&jq);
 
+    jq_ios_thread_cleanup();
+
     /* Handle exit status option */
     if (options & EXIT_STATUS) {
         if (ret != JQ_OK_NO_OUTPUT)
@@ -689,6 +688,21 @@ out:
     }
 
     return ret > 0 ? ret : 0;
+}
+
+static void string_error(void *context, jv message) {
+    char **error = context;
+    message = jq_format_error(message);
+    if (!*error)
+        *error = strdup(jv_string_value(message));
+    jv_free(message);
+}
+
+static void stream_error(void *context, jv message) {
+    message = jq_format_error(message);
+    if (context)
+        fprintf((FILE *)context, "%s\n", jv_string_value(message));
+    jv_free(message);
 }
 
 /*
@@ -708,9 +722,10 @@ int jq_process_string(const char* filter, const char* input_json,
     /* Initialize oniguruma */
     jq_ios_onig_init();
 
-    /* Compile filter */
+    jq_set_error_cb(jq, string_error, error);
     if (!jq_compile(jq, filter)) {
-        *error = strdup("Failed to compile jq filter");
+        if (!*error)
+            *error = strdup("Failed to compile jq filter");
         jq_teardown(&jq);
         return -1;
     }
@@ -786,6 +801,7 @@ int jq_process_to_stream(const char* filter, const char* input_json,
 
     jq_ios_onig_init();
 
+    jq_set_error_cb(jq, stream_error, err);
     if (!jq_compile(jq, filter)) {
         if (err) fprintf(err, "Failed to compile jq filter\n");
         jq_teardown(&jq);
@@ -827,8 +843,9 @@ int jq_process_to_stream(const char* filter, const char* input_json,
         }
         jv_free(msg);
         ret = -1;
+    } else {
+        jv_free(result);
     }
-    jv_free(result);
 
     jq_teardown(&jq);
     return ret;
